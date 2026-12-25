@@ -70,6 +70,19 @@ public class MsiInspectorServiceTests
     }
 
     [Fact]
+    public async Task LicenseAndHomepageComeFromTheProductBlock()
+    {
+        var msi = new MsiFixture();
+        msi.Properties["CIMIAN_PKG_BUILD_INFO"] =
+            "product:\n  name: Fixture\n  license: https://example.com/license\n  url: https://example.com\n";
+
+        var data = await Inspect(msi);
+
+        Assert.Equal("https://example.com/license", data.Metadata!.License);
+        Assert.Equal("https://example.com", data.Metadata.Homepage);
+    }
+
+    [Fact]
     public async Task ProductNamesWithQuotesAndBracketsAreStillRecognised()
     {
         var msi = new MsiFixture();

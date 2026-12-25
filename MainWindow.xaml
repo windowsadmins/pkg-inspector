@@ -141,11 +141,14 @@
                                         <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PackageInfo.License}" Style="{StaticResource ValueText}" Margin="0,0,0,4"/>
 
                                         <TextBlock Grid.Row="5" Grid.Column="0" Text="Homepage:" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
-                                        <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource ValueText}" Margin="0,0,0,4">
-                                            <Hyperlink NavigateUri="{Binding PackageInfo.Homepage}" RequestNavigate="Hyperlink_RequestNavigate">
+                                        <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource ValueText}" Margin="0,0,0,4"
+                                                   Visibility="{Binding PackageInfo.HasHomepageLink, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Hyperlink NavigateUri="{Binding PackageInfo.HomepageLink, Mode=OneWay}" RequestNavigate="Hyperlink_RequestNavigate">
                                                 <TextBlock Text="{Binding PackageInfo.Homepage}"/>
                                             </Hyperlink>
                                         </TextBlock>
+                                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding PackageInfo.Homepage}" Style="{StaticResource ValueText}" Margin="0,0,0,4"
+                                                   Visibility="{Binding PackageInfo.HasHomepageLink, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
                                     </Grid>
                                     
                                     <!-- Signature Badge -->

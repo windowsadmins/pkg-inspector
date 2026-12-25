@@ -124,6 +124,8 @@ public class MsiInspectorService
                 if (string.IsNullOrEmpty(metadata.Version)) metadata.Version = metadata.Product.Version;
                 if (string.IsNullOrEmpty(metadata.Author)) metadata.Author = metadata.Product.Developer;
                 if (string.IsNullOrEmpty(metadata.Description)) metadata.Description = metadata.Product.Description;
+                if (string.IsNullOrEmpty(metadata.License)) metadata.License = metadata.Product.License ?? string.Empty;
+                if (string.IsNullOrEmpty(metadata.Homepage)) metadata.Homepage = metadata.Product.Url ?? string.Empty;
             }
 
             packageData.Metadata = metadata ?? new BuildInfo

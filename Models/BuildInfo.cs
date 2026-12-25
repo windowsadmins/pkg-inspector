@@ -32,6 +32,13 @@ public class BuildInfo
     [YamlMember(Alias = "homepage")]
     public string Homepage { get; set; } = string.Empty;
 
+    /// <summary>The homepage as a link, or null when it must only be shown as text.</summary>
+    [YamlIgnore]
+    public Uri? HomepageLink => Services.WebLink.Parse(Homepage);
+
+    [YamlIgnore]
+    public bool HasHomepageLink => HomepageLink is not null;
+
     [YamlMember(Alias = "dependencies")]
     public List<string> Dependencies { get; set; } = new();
 
