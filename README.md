@@ -22,7 +22,7 @@ Originally part of the [sbin-installer](https://github.com/windowsadmins/sbin-in
 - **Automatic Theme Detection** - Adapts to Windows light/dark mode preferences
 - **Drag & Drop Support** - Simply drag package files into the window
 - **Direct MSI Inspection** - Opens `.msi` files directly through `msi.dll` — no extraction, no WiX, no shelling out to `msiexec`
-- **cimipkg MSI Decoder** - Automatically decodes PowerShell scripts embedded in cimipkg-built MSI custom actions and re-hydrates the original `build-info.yaml` metadata
+- **cimipkg MSI Decoder** - Automatically decodes PowerShell scripts from cimipkg-built MSIs (the `Binary` table, or VBScript custom actions in older builds) and re-hydrates the original `build-info.yaml` metadata
 - **NuGet Package Support** - Inspect `.nupkg` payloads and `.nuspec` metadata
 - **Legacy `.pkg` Support** - Still reads the original cimipkg `.pkg` ZIP format for existing archives (kept for back-compatibility; new packages should be MSIs)
 - **Package Overview** - View metadata including name, version, author, license, and dependencies
@@ -30,12 +30,12 @@ Originally part of the [sbin-installer](https://github.com/windowsadmins/sbin-in
 - **Script Inspector** - View and analyze pre-install and post-install PowerShell scripts
 - **Syntax Highlighting** - Code highlighting for PowerShell scripts and YAML metadata
 - **Export Functionality** - Export entire packages or individual files/scripts
-- **Digital Signature Verification** - Check if packages are digitally signed
+- **Signature Information** - Shows the signer of an MSI, and the signer a `.pkg` claims (not verified)
 
 ### CLI Features
 - **Scripting Support** - Automate package inspection in scripts and CI/CD pipelines
 - **Quiet Mode** - Minimal output for scripting and automation
-- **Signature Verification** - Show package signature information from command line
+- **Signature Information** - Show package signature information from command line
 - **Flexible Navigation** - Open GUI with specific tab or file pre-selected
 - **Batch Processing** - Process multiple packages in automated workflows
 
@@ -166,9 +166,10 @@ For MSIs built by cimipkg, the inspector automatically:
 - Reads the `CIMIAN_PKG_BUILD_INFO` entry from the MSI `Property` table
   (via `SELECT Property, Value FROM Property`) and re-hydrates the
   original `build-info.yaml` metadata.
-- Detects preinstall/postinstall custom actions whose VBScript source
-  contains base64-chunked PowerShell, and decodes them back to their
-  original PowerShell form for display in the Script Inspector.
+- Reads preinstall/postinstall/uninstall PowerShell scripts from the
+  `Binary` table for display in the Script Inspector. For MSIs from older
+  cimipkg builds, decodes them from the base64-chunked VBScript custom
+  actions instead.
 
 ### `.nupkg` (NuGet) — secondary format
 
@@ -298,13 +299,13 @@ protected override void OnStartup(StartupEventArgs e)
 
 ```powershell
 $result = & pkginspector -g -q MyPackage.pkg
-if ($result -like "Signed|*") {
-    Write-Host "Package is signed"
+if ($result -like "Unverified|*") {
+    Write-Host "Package claims a signature (not verified)"
     $parts = $result -split '\|'
     Write-Host "Subject: $($parts[1])"
-    Write-Host "Signed: $($parts[2])"
+    Write-Host "Signed at: $($parts[2])"
 } else {
-    Write-Host "Package is not signed"
+    Write-Host "Package claims no signature"
 }
 ```
 

@@ -394,6 +394,27 @@
                                 <TextBlock Text="{Binding SelectedScript.Type}" 
                                            FontSize="12"
                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <!-- The action as the MSI holds it, when the script came from the Binary table -->
+                                <TextBox Text="{Binding SelectedScript.CustomAction, Mode=OneWay}"
+                                         IsReadOnly="True"
+                                         FontFamily="Consolas"
+                                         FontSize="11"
+                                         Margin="0,8,0,0"
+                                         MaxHeight="110"
+                                         TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Background="{DynamicResource SurfaceBrush}"
+                                         Foreground="{DynamicResource TextSecondaryBrush}">
+                                    <TextBox.Style>
+                                        <Style TargetType="TextBox">
+                                            <Style.Triggers>
+                                                <Trigger Property="Text" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBox.Style>
+                                </TextBox>
                             </StackPanel>
 
                             <Border Grid.Row="1" 

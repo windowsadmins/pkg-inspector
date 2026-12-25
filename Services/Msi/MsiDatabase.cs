@@ -8,7 +8,7 @@ namespace PkgInspector.Services.Msi;
 /// A read-only view of an MSI database, over msi.dll directly.
 ///
 /// Package Inspector only ever reads MSIs -- the Property, File and
-/// CustomAction tables and the Summary Information stream -- so this covers
+/// CustomAction and Binary tables and the Summary Information stream -- so this covers
 /// exactly that: open read-only, run a SELECT, fetch rows, read string and
 /// integer fields, and read a summary property. Values reach a query only as <c>?</c> parameters
 /// bound from a record, never spliced into the SQL text.
@@ -172,6 +172,18 @@ public sealed class MsiRecord : IDisposable
         return value == MsiNative.MSI_NULL_INTEGER ? 0 : value;
     }
 
+    /// <summary>The whole of a stream field (a Binary table's Data column).</summary>
+    public byte[] GetStream(int field)
+    {
+        var size = MsiNative.MsiRecordDataSize(_handle, (uint)field);
+        var buffer = new byte[size];
+        if (size > 0)
+        {
+            MsiNative.Check(MsiNative.MsiRecordReadStream(_handle, (uint)field, buffer, ref size));
+        }
+        return buffer;
+    }
+
     public void Dispose() => _handle.Dispose();
 }
 
@@ -233,6 +245,12 @@ internal static class MsiNative
 
     [DllImport("msi.dll", ExactSpelling = true)]
     public static extern int MsiRecordGetInteger(MsiHandle record, uint field);
+
+    [DllImport("msi.dll", ExactSpelling = true)]
+    public static extern uint MsiRecordDataSize(MsiHandle record, uint field);
+
+    [DllImport("msi.dll", ExactSpelling = true)]
+    public static extern uint MsiRecordReadStream(MsiHandle record, uint field, byte[] buffer, ref uint length);
 
     [DllImport("msi.dll", ExactSpelling = true)]
     public static extern uint MsiCloseHandle(IntPtr handle);

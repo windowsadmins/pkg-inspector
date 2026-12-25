@@ -31,6 +31,20 @@ public class PackageData
     public bool IsSigned { get; set; }
     public string SignedBy { get; set; } = string.Empty;
 
+    /// <summary>
+    /// True when the package carries a signature or says it has one, but it could
+    /// not be verified. It never sets <see cref="IsSigned"/>.
+    /// </summary>
+    public bool HasSignatureClaim { get; set; }
+    public string ClaimedSigner { get; set; } = string.Empty;
+
+    public string SignatureStatus => IsSigned ? "Signed" : HasSignatureClaim ? "Not verified" : "Unsigned";
+
+    public string SignerDisplay => IsSigned ? SignedBy
+        : !HasSignatureClaim ? string.Empty
+        : ClaimedSigner.Length > 0 ? $"claimed signer: {ClaimedSigner}"
+        : "claims a signature";
+
     // --- MSI-specific identity fields ----------------------------------------
     // Populated only for Format == Msi. The Package Info tab hides the rows
     // whose values are empty so .nupkg views stay uncluttered.
@@ -83,6 +97,12 @@ public class ScriptInfo
     public string Type { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;
     public string RelativePath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The custom action's own Type, Source and Target, when the content shown
+    /// was read from somewhere else (a Binary table row).
+    /// </summary>
+    public string CustomAction { get; set; } = string.Empty;
 }
 
 /// <summary>

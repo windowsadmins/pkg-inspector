@@ -329,32 +329,32 @@ public class PackageInspectorService
 
     private void CheckPackageSignature(string packagePath, PackageData packageData)
     {
-        // Check if signature information is in metadata
-        if (packageData.Metadata != null && !string.IsNullOrEmpty(packageData.RawMetadata))
+        // A .pkg records its signature only in build-info.yaml, and cimipkg's
+        // signed_hash is a plain SHA-256, not made with the certificate's key.
+        // There is nothing to verify, so report what the package claims.
+        if (packageData.Metadata == null || string.IsNullOrEmpty(packageData.RawMetadata))
+            return;
+
+        // Older flat keys
+        foreach (var line in packageData.RawMetadata.Split('\n'))
         {
-            // Look for signature info in YAML metadata
-            var lines = packageData.RawMetadata.Split('\n');
-            foreach (var line in lines)
-            {                if (line.TrimStart().StartsWith("signed_at:") || line.TrimStart().StartsWith("certificate_hash:"))
-                {
-                    packageData.IsSigned = true;
-                }
-                if (line.TrimStart().StartsWith("certificate_subject:"))
-                {
-                    var parts = line.Split(':', 2);
-                    if (parts.Length == 2)
-                    {
-                        packageData.SignedBy = parts[1].Trim();
-                    }
-                }
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith("signed_at:") || trimmed.StartsWith("certificate_hash:"))
+            {
+                packageData.HasSignatureClaim = true;
+            }
+            if (trimmed.StartsWith("certificate_subject:"))
+            {
+                packageData.HasSignatureClaim = true;
+                packageData.ClaimedSigner = DisplayText.Escape(trimmed.Split(':', 2)[1].Trim());
             }
         }
 
-        // If no signature info found in metadata, packages are unsigned (ZIP files don't support Authenticode)
-        if (!packageData.IsSigned)
+        var signer = PackageSignatureReader.Read(packageData.RawMetadata);
+        if (signer != null)
         {
-            packageData.IsSigned = false;
-            packageData.SignedBy = string.Empty;
+            packageData.HasSignatureClaim = true;
+            packageData.ClaimedSigner = DisplayText.Escape(signer.Subject);
         }
     }
 

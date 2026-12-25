@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using PkgInspector.Models;
 using PkgInspector.Services.Msi;
 using YamlDotNet.Serialization;
@@ -86,7 +87,7 @@ public class MsiInspectorService
         var properties = ReadAllProperties(db);
 
         // Check for cimipkg-built MSI
-        var buildInfoYaml = properties.GetValueOrDefault("CIMIAN_PKG_BUILD_INFO");
+        var buildInfoYaml = DecodeBuildInfo(properties.GetValueOrDefault("CIMIAN_PKG_BUILD_INFO"));
         if (!string.IsNullOrEmpty(buildInfoYaml))
         {
             packageData.RawMetadata = buildInfoYaml;
@@ -188,6 +189,26 @@ public class MsiInspectorService
         }
     }
 
+    /// <summary>
+    /// cimipkg stores CIMIAN_PKG_BUILD_INFO as base64-encoded YAML; older
+    /// builds stored the YAML itself. YAML has ':' on every key line, which
+    /// base64 never contains.
+    /// </summary>
+    private static string? DecodeBuildInfo(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Contains('\n') || value.Contains(':'))
+            return value;
+
+        try
+        {
+            return Encoding.UTF8.GetString(Convert.FromBase64String(value));
+        }
+        catch (FormatException)
+        {
+            return value;
+        }
+    }
+
     private void LoadMsiFiles(MsiDatabase db, PackageData packageData)
     {
         if (!db.TableExists("File"))
@@ -223,8 +244,11 @@ public class MsiInspectorService
             return;
 
         var scripts = new List<ScriptInfo>();
+        var hasBinaryTable = db.TableExists("Binary");
+        var properties = ReadAllProperties(db);
+        var runtimeUntouched = CimipkgRuntime.IsUntouched(db, properties);
 
-        using var view = db.OpenView("SELECT `Action`, `Type`, `Target` FROM `CustomAction`");
+        using var view = db.OpenView("SELECT `Action`, `Type`, `Target`, `Source` FROM `CustomAction`");
         for (var record = view.Fetch(); record != null; record = view.Fetch())
         {
             using (record)
@@ -232,17 +256,43 @@ public class MsiInspectorService
                 var actionName = record.GetString(1) ?? "";
                 var actionType = record.GetInteger(2);
                 var target = record.GetString(3) ?? "";
+                var source = record.GetString(4) ?? "";
 
                 // Type 6 or 38 = VBScript, Type 5 or 37 = JScript, Type 102 = VBS+sync+continue
                 var isScript = (actionType & 0x07) == 6 || (actionType & 0x07) == 5;
 
-                if (!isScript || target.Length <= 10) continue;
+                // Current cimipkg keeps each script in the Binary table, in a
+                // row named after the exe custom action that runs it. The row
+                // stands for the action only when the action is exactly that.
+                var isCimipkgName = CimipkgScriptAction.IsCimipkgName(actionName);
+                var binaryScript = hasBinaryTable && isCimipkgName && runtimeUntouched
+                    && CimipkgScriptAction.Matches(actionName, actionType, source, target)
+                    ? ReadBinaryScript(db, actionName)
+                    : null;
+
+                if (binaryScript == null && (!isScript || target.Length <= 10))
+                {
+                    // An action borrowing a cimipkg name, or one whose runtime
+                    // was changed, is shown as it is.
+                    if (isCimipkgName)
+                    {
+                        scripts.Add(new ScriptInfo
+                        {
+                            Name = actionName,
+                            Type = "Unrecognised Custom Action",
+                            Content = $"Type: {actionType}\nSource: {source}\nTarget: {target}"
+                                + $"\n{source} resolves to: {CimipkgRuntime.Describe(db, properties, source)}",
+                            RelativePath = $"CustomAction/{actionName}"
+                        });
+                    }
+                    continue;
+                }
 
                 // cimipkg-built MSIs embed the real PowerShell source as a
                 // chunked base64 blob inside the VBS. Decode it so the
                 // Scripts tab shows the preinstall/postinstall.ps1 content
                 // users actually wrote, not 40 KB of unreadable VBS.
-                var decodedPs1 = CimipkgVbsDecoder.TryDecode(target);
+                var decodedPs1 = binaryScript ?? CimipkgVbsDecoder.TryDecode(target);
                 var isCimipkgScript = decodedPs1 != null;
 
                 // cimipkg emits a "# No preinstall scripts" / "# No postinstall
@@ -292,12 +342,36 @@ public class MsiInspectorService
                     Name = scriptName,
                     Type = scriptType,
                     Content = decodedPs1 ?? target,
+                    CustomAction = binaryScript == null ? string.Empty
+                        : $"Type: {actionType}\nSource: {DisplayText.Escape(source)}\nTarget: "
+                            + string.Join("\n", target.Split('\n').Select(DisplayText.Escape)),
                     RelativePath = relativePath
                 });
             }
         }
 
         packageData.Scripts = scripts;
+    }
+
+    /// <summary>
+    /// A script cimipkg stored in the Binary table as base64 of its
+    /// UTF-8-with-BOM bytes, or null when the row is missing or is not that.
+    /// </summary>
+    private static string? ReadBinaryScript(MsiDatabase db, string name)
+    {
+        using var view = db.OpenView("SELECT `Data` FROM `Binary` WHERE `Name` = ?", name);
+        using var record = view.Fetch();
+        if (record == null) return null;
+
+        try
+        {
+            var bytes = Convert.FromBase64String(Encoding.ASCII.GetString(record.GetStream(1)));
+            return Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     private static bool IsCimipkgPlaceholder(string content)
@@ -337,18 +411,31 @@ public class MsiInspectorService
 
     private void CheckSignature(string msiPath, PackageData packageData)
     {
+        string subject;
         try
         {
 #pragma warning disable SYSLIB0057
             var cert = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromSignedFile(msiPath);
 #pragma warning restore SYSLIB0057
-            packageData.IsSigned = true;
-            packageData.SignedBy = cert.Subject;
+            subject = DisplayText.Escape(cert.Subject);
         }
         catch
         {
             packageData.IsSigned = false;
             packageData.SignedBy = string.Empty;
+            return;
+        }
+
+        // The certificate alone says nothing about this file.
+        if (Authenticode.IsTrusted(msiPath))
+        {
+            packageData.IsSigned = true;
+            packageData.SignedBy = subject;
+        }
+        else
+        {
+            packageData.HasSignatureClaim = true;
+            packageData.ClaimedSigner = subject;
         }
     }
 
