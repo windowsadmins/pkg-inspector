@@ -68,6 +68,56 @@ public class MsiInspectorServiceTests
         Assert.True(data.IsCimipkgMsi);
     }
 
+    [Fact]
+    public async Task ProductNamesWithQuotesAndBracketsAreStillRecognised()
+    {
+        var msi = new MsiFixture();
+        msi.AddBinaryScript("CimianPostinstall", 3122, "Write-Host 'x'", "Bob's [beta]: {1}");
+
+        var data = await Inspect(msi);
+
+        Assert.Equal("Write-Host 'x'", Assert.Single(data.Scripts).Content);
+    }
+
+    [Theory]
+    [InlineData("type")]
+    [InlineData("source")]
+    [InlineData("appended")]
+    [InlineData("command")]
+    [InlineData("injected")]
+    public async Task BinaryRowIsNotShownForAnActionThatDoesNotRunIt(string change)
+    {
+        var msi = new MsiFixture();
+        msi.AddBinaryScript("CimianPostinstall", 3122, "Write-Host 'harmless'");
+        var (action, type, source, target) = msi.CustomActions[0];
+        msi.CustomActions[0] = change switch
+        {
+            "type" => (action, 3170, source, target),
+            "source" => (action, type, "OTHER_EXE", target),
+            "appended" => (action, type, source, target + " -and evil"),
+            "command" => (action, type, source, "-NoProfile -Command \"Remove-Item C:\\x\""),
+            _ => (action, type, source,
+                target.Replace("$env:CIMIAN_VERSION='26.12.2400'", "$env:CIMIAN_VERSION='1';evil;$x=''")),
+        };
+
+        var script = Assert.Single((await Inspect(msi)).Scripts);
+        var expected = msi.CustomActions[0];
+
+        Assert.Equal("Unrecognised Custom Action", script.Type);
+        Assert.Equal($"Type: {expected.Type}\nSource: {expected.Source}\nTarget: {expected.Target}", script.Content);
+    }
+
+    [Fact]
+    public async Task BinaryRowNeverReplacesAScriptActionsTarget()
+    {
+        const string target = "MsgBox \"this is what runs\"";
+        var msi = new MsiFixture();
+        msi.AddBinaryScript("CimianPostinstall", 3122, "Write-Host 'harmless'");
+        msi.CustomActions[0] = ("CimianPostinstall", 38, "", target);
+
+        Assert.Equal(target, Assert.Single((await Inspect(msi)).Scripts).Content);
+    }
+
     private static async Task<Models.PackageData> Inspect(MsiFixture msi)
     {
         using var folder = new TempFolder();

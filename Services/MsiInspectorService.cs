@@ -246,7 +246,7 @@ public class MsiInspectorService
         var scripts = new List<ScriptInfo>();
         var hasBinaryTable = db.TableExists("Binary");
 
-        using var view = db.OpenView("SELECT `Action`, `Type`, `Target` FROM `CustomAction`");
+        using var view = db.OpenView("SELECT `Action`, `Type`, `Target`, `Source` FROM `CustomAction`");
         for (var record = view.Fetch(); record != null; record = view.Fetch())
         {
             using (record)
@@ -254,17 +254,35 @@ public class MsiInspectorService
                 var actionName = record.GetString(1) ?? "";
                 var actionType = record.GetInteger(2);
                 var target = record.GetString(3) ?? "";
+                var source = record.GetString(4) ?? "";
 
                 // Type 6 or 38 = VBScript, Type 5 or 37 = JScript, Type 102 = VBS+sync+continue
                 var isScript = (actionType & 0x07) == 6 || (actionType & 0x07) == 5;
 
                 // Current cimipkg keeps each script in the Binary table, in a
-                // row named after the exe custom action that runs it.
-                var binaryScript = hasBinaryTable && CimipkgActions.Contains(actionName)
+                // row named after the exe custom action that runs it. The row
+                // stands for the action only when the action is exactly that.
+                var isCimipkgName = CimipkgScriptAction.IsCimipkgName(actionName);
+                var binaryScript = hasBinaryTable && isCimipkgName
+                    && CimipkgScriptAction.Matches(actionName, actionType, source, target)
                     ? ReadBinaryScript(db, actionName)
                     : null;
 
-                if (binaryScript == null && (!isScript || target.Length <= 10)) continue;
+                if (binaryScript == null && (!isScript || target.Length <= 10))
+                {
+                    // An action borrowing a cimipkg name is shown as it is.
+                    if (isCimipkgName)
+                    {
+                        scripts.Add(new ScriptInfo
+                        {
+                            Name = actionName,
+                            Type = "Unrecognised Custom Action",
+                            Content = $"Type: {actionType}\nSource: {source}\nTarget: {target}",
+                            RelativePath = $"CustomAction/{actionName}"
+                        });
+                    }
+                    continue;
+                }
 
                 // cimipkg-built MSIs embed the real PowerShell source as a
                 // chunked base64 blob inside the VBS. Decode it so the
@@ -327,9 +345,6 @@ public class MsiInspectorService
 
         packageData.Scripts = scripts;
     }
-
-    private static readonly string[] CimipkgActions =
-        { "CimianPreinstall", "CimianPostinstall", "CimianUninstall" };
 
     /// <summary>
     /// A script cimipkg stored in the Binary table as base64 of its

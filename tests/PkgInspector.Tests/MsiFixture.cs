@@ -20,9 +20,11 @@ internal sealed class MsiFixture
     public Dictionary<string, string> Binaries { get; } = new();
 
     /// <summary>A script as cimipkg stores it: base64 of its UTF-8 bytes with a BOM.</summary>
-    public void AddBinaryScript(string action, int type, string script)
+    public void AddBinaryScript(string action, int type, string script, string product = "Fixture")
     {
-        CustomActions.Add((action, type, "CIMIAN_PSEXE", "-NoProfile -Command \"bootstrap\""));
+        var phase = action == "CimianUninstall" ? "uninstall" : "install";
+        CustomActions.Add((action, type, "CIMIAN_PSEXE",
+            CimipkgBootstrap.BuildScriptActionCommandLine(action, phase, product, "26.12.2400")));
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(script)).ToArray();
         Binaries[action] = Convert.ToBase64String(bytes);
     }

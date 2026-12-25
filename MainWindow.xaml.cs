@@ -201,11 +201,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool IsSigned => _currentPackage?.IsSigned ?? false;
 
-    public string SignedBy => _currentPackage?.SignedBy ?? string.Empty;
+    public string SignedBy => _currentPackage?.SignerDisplay ?? string.Empty;
 
-    public string SignatureStatus => IsSigned ? "Signed" : "Unsigned";
+    public string SignatureStatus => _currentPackage?.SignatureStatus ?? "Unsigned";
 
-    public string SignatureDetails => IsSigned ? $"Signed by: {SignedBy}" : "Package is not digitally signed";
+    public string SignatureDetails => IsSigned ? $"Signed by: {SignedBy}"
+        : _currentPackage?.HasSignatureClaim == true ? $"Not verified, {SignedBy}"
+        : "Package is not digitally signed";
 
     #endregion
 
@@ -925,7 +927,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             sb.AppendLine($"| License | {PackageInfo?.License ?? "N/A"} |");
             sb.AppendLine($"| Homepage | {PackageInfo?.Homepage ?? "N/A"} |");
             sb.AppendLine($"| Target | {PackageInfo?.Target ?? "N/A"} |");
-            sb.AppendLine($"| Signature | {SignatureStatus} {(IsSigned ? $"({SignedBy})" : "")} |");
+            sb.AppendLine($"| Signature | {SignatureStatus} {(SignedBy.Length > 0 ? $"({SignedBy.Replace("|", "\\|")})" : "")} |");
             sb.AppendLine();
             sb.AppendLine("## Installation Details");
             sb.AppendLine();
@@ -994,7 +996,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             sb.AppendLine($"License: {PackageInfo?.License ?? "N/A"}");
             sb.AppendLine($"Homepage: {PackageInfo?.Homepage ?? "N/A"}");
             sb.AppendLine($"Target: {PackageInfo?.Target ?? "N/A"}");
-            sb.AppendLine($"Signature: {SignatureStatus} {(IsSigned ? $"({SignedBy})" : "")}");
+            sb.AppendLine($"Signature: {SignatureStatus} {(SignedBy.Length > 0 ? $"({SignedBy})" : "")}");
             sb.AppendLine();
             sb.AppendLine("INSTALLATION DETAILS");
             sb.AppendLine(new string('-', 80));

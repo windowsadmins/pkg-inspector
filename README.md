@@ -30,12 +30,12 @@ Originally part of the [sbin-installer](https://github.com/windowsadmins/sbin-in
 - **Script Inspector** - View and analyze pre-install and post-install PowerShell scripts
 - **Syntax Highlighting** - Code highlighting for PowerShell scripts and YAML metadata
 - **Export Functionality** - Export entire packages or individual files/scripts
-- **Digital Signature Verification** - Check if packages are digitally signed
+- **Signature Information** - Shows the signer of an MSI, and the signer a `.pkg` claims (not verified)
 
 ### CLI Features
 - **Scripting Support** - Automate package inspection in scripts and CI/CD pipelines
 - **Quiet Mode** - Minimal output for scripting and automation
-- **Signature Verification** - Show package signature information from command line
+- **Signature Information** - Show package signature information from command line
 - **Flexible Navigation** - Open GUI with specific tab or file pre-selected
 - **Batch Processing** - Process multiple packages in automated workflows
 
@@ -299,13 +299,13 @@ protected override void OnStartup(StartupEventArgs e)
 
 ```powershell
 $result = & pkginspector -g -q MyPackage.pkg
-if ($result -like "Signed|*") {
-    Write-Host "Package is signed"
+if ($result -like "Unverified|*") {
+    Write-Host "Package claims a signature (not verified)"
     $parts = $result -split '\|'
     Write-Host "Subject: $($parts[1])"
-    Write-Host "Signed: $($parts[2])"
+    Write-Host "Signed at: $($parts[2])"
 } else {
-    Write-Host "Package is not signed"
+    Write-Host "Package claims no signature"
 }
 ```
 

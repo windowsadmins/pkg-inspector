@@ -221,15 +221,15 @@ public partial class App : System.Windows.Application
                     if (!quiet)
                     {
                         Console.WriteLine($"Signature information for \"{System.IO.Path.GetFileName(packagePath)}\"");
-                        Console.WriteLine($"   summary                 : Signed by \"{certSubject}\"");
+                        Console.WriteLine($"   summary                 : NOT VERIFIED - package claims to be signed by \"{Services.DisplayText.Escape(certSubject)}\"");
                         if (!string.IsNullOrEmpty(signedAt))
-                            Console.WriteLine($"   signed at               : {signedAt}");
+                            Console.WriteLine($"   signed at               : {Services.DisplayText.Escape(signedAt)}");
                         if (!string.IsNullOrEmpty(certHash))
-                            Console.WriteLine($"   certificate hash        : {certHash}");
+                            Console.WriteLine($"   certificate hash        : {Services.DisplayText.Escape(certHash)}");
                     }
                     else
                     {
-                        Console.WriteLine($"Signed|{certSubject}|{signedAt ?? ""}|{certHash ?? ""}");
+                        Console.WriteLine($"Unverified|{Services.DisplayText.Field(certSubject)}|{Services.DisplayText.Field(signedAt)}|{Services.DisplayText.Field(certHash)}");
                     }
                 }
                 else
