@@ -208,6 +208,14 @@ public partial class App : System.Windows.Application
                         certHash = line.Split(':', 2)[1].Trim();
                 }
                 
+                var signer = Services.PackageSignatureReader.Read(content);
+                if (signer != null)
+                {
+                    certSubject = signer.Subject;
+                    signedAt = signer.Timestamp;
+                    certHash = signer.Thumbprint;
+                }
+                
                 if (!string.IsNullOrEmpty(certSubject))
                 {
                     if (!quiet)

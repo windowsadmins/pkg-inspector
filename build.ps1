@@ -26,6 +26,10 @@ if (Test-Path ".env") {
     }
 }
 
+# Parameters win; otherwise take these from the environment or .env
+if ([string]::IsNullOrEmpty($Version)) { $Version = $env:BUILD_VERSION }
+if (-not $CertificateThumbprint) { $CertificateThumbprint = $env:CERTIFICATE_THUMBPRINT }
+
 # Generate timestamp version if not provided
 if ([string]::IsNullOrEmpty($Version)) {
     $now = Get-Date

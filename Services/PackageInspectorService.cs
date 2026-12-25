@@ -348,6 +348,13 @@ public class PackageInspectorService
                     }
                 }
             }
+
+            var signer = PackageSignatureReader.Read(packageData.RawMetadata);
+            if (signer != null)
+            {
+                packageData.IsSigned = true;
+                packageData.SignedBy = signer.Subject;
+            }
         }
 
         // If no signature info found in metadata, packages are unsigned (ZIP files don't support Authenticode)

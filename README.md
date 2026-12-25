@@ -22,7 +22,7 @@ Originally part of the [sbin-installer](https://github.com/windowsadmins/sbin-in
 - **Automatic Theme Detection** - Adapts to Windows light/dark mode preferences
 - **Drag & Drop Support** - Simply drag package files into the window
 - **Direct MSI Inspection** - Opens `.msi` files directly through `msi.dll` — no extraction, no WiX, no shelling out to `msiexec`
-- **cimipkg MSI Decoder** - Automatically decodes PowerShell scripts embedded in cimipkg-built MSI custom actions and re-hydrates the original `build-info.yaml` metadata
+- **cimipkg MSI Decoder** - Automatically decodes PowerShell scripts from cimipkg-built MSIs (the `Binary` table, or VBScript custom actions in older builds) and re-hydrates the original `build-info.yaml` metadata
 - **NuGet Package Support** - Inspect `.nupkg` payloads and `.nuspec` metadata
 - **Legacy `.pkg` Support** - Still reads the original cimipkg `.pkg` ZIP format for existing archives (kept for back-compatibility; new packages should be MSIs)
 - **Package Overview** - View metadata including name, version, author, license, and dependencies
@@ -166,9 +166,10 @@ For MSIs built by cimipkg, the inspector automatically:
 - Reads the `CIMIAN_PKG_BUILD_INFO` entry from the MSI `Property` table
   (via `SELECT Property, Value FROM Property`) and re-hydrates the
   original `build-info.yaml` metadata.
-- Detects preinstall/postinstall custom actions whose VBScript source
-  contains base64-chunked PowerShell, and decodes them back to their
-  original PowerShell form for display in the Script Inspector.
+- Reads preinstall/postinstall/uninstall PowerShell scripts from the
+  `Binary` table for display in the Script Inspector. For MSIs from older
+  cimipkg builds, decodes them from the base64-chunked VBScript custom
+  actions instead.
 
 ### `.nupkg` (NuGet) — secondary format
 

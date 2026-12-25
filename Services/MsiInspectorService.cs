@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using PkgInspector.Models;
 using PkgInspector.Services.Msi;
 using YamlDotNet.Serialization;
@@ -86,7 +87,7 @@ public class MsiInspectorService
         var properties = ReadAllProperties(db);
 
         // Check for cimipkg-built MSI
-        var buildInfoYaml = properties.GetValueOrDefault("CIMIAN_PKG_BUILD_INFO");
+        var buildInfoYaml = DecodeBuildInfo(properties.GetValueOrDefault("CIMIAN_PKG_BUILD_INFO"));
         if (!string.IsNullOrEmpty(buildInfoYaml))
         {
             packageData.RawMetadata = buildInfoYaml;
@@ -188,6 +189,26 @@ public class MsiInspectorService
         }
     }
 
+    /// <summary>
+    /// cimipkg stores CIMIAN_PKG_BUILD_INFO as base64-encoded YAML; older
+    /// builds stored the YAML itself. YAML has ':' on every key line, which
+    /// base64 never contains.
+    /// </summary>
+    private static string? DecodeBuildInfo(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Contains('\n') || value.Contains(':'))
+            return value;
+
+        try
+        {
+            return Encoding.UTF8.GetString(Convert.FromBase64String(value));
+        }
+        catch (FormatException)
+        {
+            return value;
+        }
+    }
+
     private void LoadMsiFiles(MsiDatabase db, PackageData packageData)
     {
         if (!db.TableExists("File"))
@@ -223,6 +244,7 @@ public class MsiInspectorService
             return;
 
         var scripts = new List<ScriptInfo>();
+        var hasBinaryTable = db.TableExists("Binary");
 
         using var view = db.OpenView("SELECT `Action`, `Type`, `Target` FROM `CustomAction`");
         for (var record = view.Fetch(); record != null; record = view.Fetch())
@@ -236,13 +258,19 @@ public class MsiInspectorService
                 // Type 6 or 38 = VBScript, Type 5 or 37 = JScript, Type 102 = VBS+sync+continue
                 var isScript = (actionType & 0x07) == 6 || (actionType & 0x07) == 5;
 
-                if (!isScript || target.Length <= 10) continue;
+                // Current cimipkg keeps each script in the Binary table, in a
+                // row named after the exe custom action that runs it.
+                var binaryScript = hasBinaryTable && CimipkgActions.Contains(actionName)
+                    ? ReadBinaryScript(db, actionName)
+                    : null;
+
+                if (binaryScript == null && (!isScript || target.Length <= 10)) continue;
 
                 // cimipkg-built MSIs embed the real PowerShell source as a
                 // chunked base64 blob inside the VBS. Decode it so the
                 // Scripts tab shows the preinstall/postinstall.ps1 content
                 // users actually wrote, not 40 KB of unreadable VBS.
-                var decodedPs1 = CimipkgVbsDecoder.TryDecode(target);
+                var decodedPs1 = binaryScript ?? CimipkgVbsDecoder.TryDecode(target);
                 var isCimipkgScript = decodedPs1 != null;
 
                 // cimipkg emits a "# No preinstall scripts" / "# No postinstall
@@ -298,6 +326,30 @@ public class MsiInspectorService
         }
 
         packageData.Scripts = scripts;
+    }
+
+    private static readonly string[] CimipkgActions =
+        { "CimianPreinstall", "CimianPostinstall", "CimianUninstall" };
+
+    /// <summary>
+    /// A script cimipkg stored in the Binary table as base64 of its
+    /// UTF-8-with-BOM bytes, or null when the row is missing or is not that.
+    /// </summary>
+    private static string? ReadBinaryScript(MsiDatabase db, string name)
+    {
+        using var view = db.OpenView("SELECT `Data` FROM `Binary` WHERE `Name` = ?", name);
+        using var record = view.Fetch();
+        if (record == null) return null;
+
+        try
+        {
+            var bytes = Convert.FromBase64String(Encoding.ASCII.GetString(record.GetStream(1)));
+            return Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     private static bool IsCimipkgPlaceholder(string content)
