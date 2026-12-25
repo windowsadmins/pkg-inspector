@@ -68,14 +68,14 @@ internal sealed class MsiFixture
             Run(db, "CREATE TABLE `Signature` (`Signature` CHAR(72) NOT NULL, `FileName` CHAR(255) NOT NULL PRIMARY KEY `Signature`)");
             Run(db, "CREATE TABLE `DrLocator` (`Signature_` CHAR(72) NOT NULL, `Parent` CHAR(72), `Path` CHAR(255), `Depth` SHORT PRIMARY KEY `Signature_`, `Parent`, `Path`)");
             Run(db, "CREATE TABLE `AppSearch` (`Property` CHAR(72) NOT NULL, `Signature_` CHAR(72) NOT NULL PRIMARY KEY `Property`, `Signature_`)");
-            foreach (var statement in Statements)
-                Run(db, statement);
-
             if (InstallDirName != null)
             {
                 Run(db, "CREATE TABLE `Directory` (`Directory` CHAR(72) NOT NULL, `Directory_Parent` CHAR(72), `DefaultDir` CHAR(255) NOT NULL PRIMARY KEY `Directory`)");
                 Run(db, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES ('INSTALLDIR', 'TARGETDIR', ?)", InstallDirName);
             }
+
+            foreach (var statement in Statements)
+                Run(db, statement);
 
             foreach (var (name, value) in Properties)
                 Run(db, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", name, value);

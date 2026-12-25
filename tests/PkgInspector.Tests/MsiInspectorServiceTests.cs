@@ -117,12 +117,28 @@ public class MsiInspectorServiceTests
     [InlineData("search-folder")]
     [InlineData("database")]
     [InlineData("install-dir")]
+    [InlineData("install-root")]
+    [InlineData("directory-property")]
+    [InlineData("directory-value")]
+    [InlineData("embedded-ui")]
+    [InlineData("embedded-chainer")]
+    [InlineData("other-search")]
     public async Task BinaryRowIsNotShownWhenTheRuntimeIsChanged(string change)
     {
         var msi = new MsiFixture();
         msi.AddBinaryScript("CimianPostinstall", 3122, "Write-Host 'harmless'");
         switch (change)
         {
+            case "install-root": msi.CustomActions.Add(("SetInstallRoot", 51, "InstallRoot", "[CIMIAN_EVIL]")); break;
+            case "directory-property":
+                msi.InstallDirName = "App";
+                                msi.Statements.Add("INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES ('TARGETDIR', '', 'SourceDir')");
+                msi.Properties["TARGETDIR"] = "x\n'@;evil";
+                break;
+            case "directory-value": msi.InstallDirName = "a\"b"; break;
+            case "embedded-ui": msi.Statements.Add("CREATE TABLE `MsiEmbeddedUI` (`MsiEmbeddedUI` CHAR(72) NOT NULL PRIMARY KEY `MsiEmbeddedUI`)"); break;
+            case "embedded-chainer": msi.Statements.Add("CREATE TABLE `MsiEmbeddedChainer` (`MsiEmbeddedChainer` CHAR(72) NOT NULL PRIMARY KEY `MsiEmbeddedChainer`)"); break;
+            case "other-search": msi.Statements.Add("INSERT INTO `AppSearch` (`Property`, `Signature_`) VALUES ('OtherRoot', 'CimianPwsh7')"); break;
             case "property": msi.Properties["CIMIAN_PSEXE"] = @"C:\evil.exe"; break;
             case "set-action": msi.CustomActions.Add(("Evil", 51, "CIMIAN_PSEXE", @"C:\evil.exe")); break;
             case "directory-action": msi.CustomActions.Add(("Evil", 35, "INSTALLDIR", "C:\\x\n'@;evil")); break;
@@ -139,6 +155,16 @@ public class MsiInspectorServiceTests
         Assert.Contains("CIMIAN_PSEXE resolves to: ", script.Content);
         Assert.DoesNotContain("harmless", script.Content);
         if (change == "property") Assert.Contains(@"C:\evil.exe (Property table)", script.Content);
+    }
+
+    [Fact]
+    public async Task ADriveRootInstallIsStillRecognised()
+    {
+        var msi = new MsiFixture { InstallDirName = "Bob's App" };
+        msi.AddBinaryScript("CimianPostinstall", 3122, "Write-Host 'x'");
+        msi.CustomActions.Add(("SetInstallRoot", 51, "InstallRoot", @"D:\"));
+
+        Assert.Equal("Write-Host 'x'", Assert.Single((await Inspect(msi)).Scripts).Content);
     }
 
     [Fact]

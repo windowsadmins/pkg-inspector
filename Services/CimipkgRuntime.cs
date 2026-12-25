@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using PkgInspector.Services.Msi;
 
 namespace PkgInspector.Services;
@@ -5,13 +6,11 @@ namespace PkgInspector.Services;
 /// <summary>
 /// Checks that nothing in an MSI changes what a cimipkg script action runs.
 /// The action's command line only names properties, so matching it is not
-/// enough: CIMIAN_PSEXE has to be the PowerShell that cimipkg's own actions
-/// pick, and nothing else may set it or the paths the command line expands.
+/// enough. Only what cimipkg itself writes is accepted: its tables, its custom
+/// actions and its searches, with plain folder values. Anything else could set
+/// a property or run code in a way this does not follow.
 /// </summary>
-/// <remarks>
-/// Mirrors MsiBuilder.WriteScriptRuntimeSearch in cimipkg, whose MSIs hold no
-/// custom actions beyond these, the three scripts and SetInstallRoot.
-/// </remarks>
+/// <remarks>Mirrors Services/MsiBuilder.cs in cimipkg.</remarks>
 public static class CimipkgRuntime
 {
     private const string PsExe = "CIMIAN_PSEXE";
@@ -29,6 +28,13 @@ public static class CimipkgRuntime
         ("CIMIAN_PWSH7PREVIEW", "CimianPwsh7Preview", @"[ProgramFiles64Folder]PowerShell\7-preview"),
     };
 
+    private static readonly HashSet<string> Tables = new(StringComparer.Ordinal)
+    {
+        "Property", "Directory", "Component", "File", "Media", "Feature", "FeatureComponents",
+        "CustomAction", "InstallExecuteSequence", "LaunchCondition", "AppSearch", "RegLocator",
+        "DrLocator", "Binary", "Signature", "Upgrade", "Registry",
+    };
+
     private static readonly HashSet<string> Protected = new(StringComparer.OrdinalIgnoreCase)
     {
         PsExe, "CIMIAN_PWSH7", "CIMIAN_PWSH7PREVIEW", "OriginalDatabase", "INSTALLDIR",
@@ -42,8 +48,8 @@ public static class CimipkgRuntime
     {
         if (Protected.Any(properties.ContainsKey)) return false;
 
-        // Dialog controls can set properties too, and cimipkg writes none.
-        if (db.TableExists("Control") || db.TableExists("ControlEvent")) return false;
+        if (Rows(db, "_Tables", "SELECT `Name` FROM `_Tables`", 1, always: true).Any(r => !Tables.Contains(r[0])))
+            return false;
 
         var actions = Actions(db);
         foreach (var action in actions)
@@ -53,12 +59,12 @@ public static class CimipkgRuntime
                 : Setters.TryGetValue(action.Name, out var value)
                     ? action.Type == 51 && action.Source == PsExe && action.Target == value
                     : action.Name == "SetInstallRoot" && action.Type == 51
-                        && !Protected.Contains(action.Source) && IsPlain(action.Target);
+                        && action.Source == "InstallRoot" && DriveRoot.IsMatch(action.Target);
             if (!expected) return false;
         }
         if (!Setters.Keys.All(name => actions.Any(a => a.Name == name))) return false;
 
-        return SearchesAreCimipkgs(db) && DirectoriesArePlain(db);
+        return SearchesAreCimipkgs(db) && DirectoriesArePlain(db, properties);
     }
 
     /// <summary>What the MSI puts in <paramref name="property"/>, for showing a rejected action.</summary>
@@ -75,6 +81,9 @@ public static class CimipkgRuntime
             .Select(r => $"found by search {r[1]} (AppSearch)"));
         return values.Count == 0 ? "not set in this MSI" : string.Join("; ", values);
     }
+
+    // What cimipkg sets for an install_location outside the known folders.
+    private static readonly Regex DriveRoot = new(@"\A[A-Z]:\\\z", RegexOptions.CultureInvariant);
 
     // A newline could end the here-string a path is expanded into, and a double
     // quote the -Command argument. An apostrophe in a folder name is harmless.
@@ -96,10 +105,11 @@ public static class CimipkgRuntime
         return actions;
     }
 
-    private static List<string[]> Rows(MsiDatabase db, string table, string sql, int columns)
+    private static List<string[]> Rows(MsiDatabase db, string table, string sql, int columns, bool always = false)
     {
         var rows = new List<string[]>();
-        if (!db.TableExists(table)) return rows;
+        // The _Tables catalog is not itself listed as a table.
+        if (!always && !db.TableExists(table)) return rows;
 
         using var view = db.OpenView(sql);
         for (var record = view.Fetch(); record != null; record = view.Fetch())
@@ -124,9 +134,11 @@ public static class CimipkgRuntime
             .Select(r => r[0])
             .ToHashSet();
 
-        foreach (var row in appSearch.Where(r => Protected.Contains(r[0])))
+        foreach (var row in appSearch)
         {
-            if (!Searches.Any(s => s.Property == row[0] && s.Signature == row[1])) return false;
+            var known = row[0] == "REBOOTPENDING" && row[1] == "Sig_CimianRebootPending"
+                || Searches.Any(s => s.Property == row[0] && s.Signature == row[1]);
+            if (!known) return false;
         }
 
         return Searches.All(s => !others.Contains(s.Signature)
@@ -134,6 +146,12 @@ public static class CimipkgRuntime
             && folders.Where(r => r[0] == s.Signature).All(r => r[1] == "" && r[2] == s.Path));
     }
 
-    private static bool DirectoriesArePlain(MsiDatabase db) =>
-        Rows(db, "Directory", "SELECT `DefaultDir` FROM `Directory`", 1).All(r => IsPlain(r[0]));
+    private static bool DirectoriesArePlain(MsiDatabase db, IReadOnlyDictionary<string, string> properties)
+    {
+        var rows = Rows(db, "Directory", "SELECT `Directory`, `Directory_Parent`, `DefaultDir` FROM `Directory`", 3);
+
+        // A property with a folder's name replaces that folder's path.
+        return rows.All(r => r.All(IsPlain)
+            && (!properties.TryGetValue(r[0], out var value) || IsPlain(value)));
+    }
 }
