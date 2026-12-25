@@ -73,6 +73,7 @@ public class MsiInspectorServiceTests
     {
         var msi = new MsiFixture();
         msi.AddBinaryScript("CimianPostinstall", 3122, "Write-Host 'x'", "Bob's [beta]: {1}");
+        msi.InstallDirName = "Bob's App";
 
         var data = await Inspect(msi);
 
@@ -100,11 +101,44 @@ public class MsiInspectorServiceTests
                 target.Replace("$env:CIMIAN_VERSION='26.12.2400'", "$env:CIMIAN_VERSION='1';evil;$x=''")),
         };
 
-        var script = Assert.Single((await Inspect(msi)).Scripts);
+        var script = Assert.Single((await Inspect(msi)).Scripts, s => s.RelativePath.EndsWith("CimianPostinstall"));
         var expected = msi.CustomActions[0];
 
         Assert.Equal("Unrecognised Custom Action", script.Type);
-        Assert.Equal($"Type: {expected.Type}\nSource: {expected.Source}\nTarget: {expected.Target}", script.Content);
+        Assert.StartsWith($"Type: {expected.Type}\nSource: {expected.Source}\nTarget: {expected.Target}\n", script.Content);
+    }
+
+    [Theory]
+    [InlineData("property")]
+    [InlineData("set-action")]
+    [InlineData("directory-action")]
+    [InlineData("retargeted-setter")]
+    [InlineData("search")]
+    [InlineData("search-folder")]
+    [InlineData("database")]
+    [InlineData("install-dir")]
+    public async Task BinaryRowIsNotShownWhenTheRuntimeIsChanged(string change)
+    {
+        var msi = new MsiFixture();
+        msi.AddBinaryScript("CimianPostinstall", 3122, "Write-Host 'harmless'");
+        switch (change)
+        {
+            case "property": msi.Properties["CIMIAN_PSEXE"] = @"C:\evil.exe"; break;
+            case "set-action": msi.CustomActions.Add(("Evil", 51, "CIMIAN_PSEXE", @"C:\evil.exe")); break;
+            case "directory-action": msi.CustomActions.Add(("Evil", 35, "INSTALLDIR", "C:\\x\n'@;evil")); break;
+            case "retargeted-setter": msi.CustomActions[^1] = ("SetCimianPsExe7", 51, "CIMIAN_PSEXE", @"C:\evil.exe"); break;
+            case "search": msi.Statements.Add("INSERT INTO `AppSearch` (`Property`, `Signature_`) VALUES ('CIMIAN_PSEXE', 'CimianPwsh7')"); break;
+            case "search-folder": msi.Statements[1] = msi.Statements[1].Replace("[ProgramFiles64Folder]", "[TempFolder]"); break;
+            case "database": msi.Properties["OriginalDatabase"] = "x"; break;
+            case "install-dir": msi.Properties["INSTALLDIR"] = "x\n'@;evil"; break;
+        }
+
+        var script = Assert.Single((await Inspect(msi)).Scripts);
+
+        Assert.Equal("Unrecognised Custom Action", script.Type);
+        Assert.Contains("CIMIAN_PSEXE resolves to: ", script.Content);
+        Assert.DoesNotContain("harmless", script.Content);
+        if (change == "property") Assert.Contains(@"C:\evil.exe (Property table)", script.Content);
     }
 
     [Fact]

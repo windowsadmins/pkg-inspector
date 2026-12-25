@@ -20,6 +20,32 @@ internal sealed class MsiFixture
     public Dictionary<string, string> Binaries { get; } = new();
 
     /// <summary>A script as cimipkg stores it: base64 of its UTF-8 bytes with a BOM.</summary>
+    /// <summary>Extra rows for the search and directory tables, as SQL.</summary>
+    public List<string> Statements { get; } = new();
+
+    /// <summary>The folder name of an INSTALLDIR row in the Directory table.</summary>
+    public string? InstallDirName { get; set; }
+
+    /// <summary>The PowerShell lookup cimipkg authors beside its script actions.</summary>
+    private void AddRuntimeSearch()
+    {
+        if (CustomActions.Any(c => c.Action == "SetCimianPsExe")) return;
+
+        CustomActions.Add(("SetCimianPsExe", 51, "CIMIAN_PSEXE", @"[System64Folder]WindowsPowerShell\v1.0\powershell.exe"));
+        CustomActions.Add(("SetCimianPsExePreview", 51, "CIMIAN_PSEXE", "[CIMIAN_PWSH7PREVIEW]"));
+        CustomActions.Add(("SetCimianPsExe7", 51, "CIMIAN_PSEXE", "[CIMIAN_PWSH7]"));
+        foreach (var (signature, property, folder) in new[]
+        {
+            ("CimianPwsh7", "CIMIAN_PWSH7", @"[ProgramFiles64Folder]PowerShell\7"),
+            ("CimianPwsh7Preview", "CIMIAN_PWSH7PREVIEW", @"[ProgramFiles64Folder]PowerShell\7-preview"),
+        })
+        {
+            Statements.Add($"INSERT INTO `Signature` (`Signature`, `FileName`) VALUES ('{signature}', 'pwsh.exe')");
+            Statements.Add($"INSERT INTO `DrLocator` (`Signature_`, `Parent`, `Path`, `Depth`) VALUES ('{signature}', '', '{folder}', 0)");
+            Statements.Add($"INSERT INTO `AppSearch` (`Property`, `Signature_`) VALUES ('{property}', '{signature}')");
+        }
+    }
+
     public void AddBinaryScript(string action, int type, string script, string product = "Fixture")
     {
         var phase = action == "CimianUninstall" ? "uninstall" : "install";
@@ -27,6 +53,7 @@ internal sealed class MsiFixture
             CimipkgBootstrap.BuildScriptActionCommandLine(action, phase, product, "26.12.2400")));
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(script)).ToArray();
         Binaries[action] = Convert.ToBase64String(bytes);
+        AddRuntimeSearch();
     }
 
     public void Save(string path)
@@ -37,6 +64,18 @@ internal sealed class MsiFixture
             Run(db, "CREATE TABLE `Property` (`Property` CHAR(72) NOT NULL, `Value` LONGCHAR LOCALIZABLE PRIMARY KEY `Property`)");
             Run(db, "CREATE TABLE `CustomAction` (`Action` CHAR(72) NOT NULL, `Type` SHORT NOT NULL, `Source` CHAR(72), `Target` LONGCHAR, `ExtendedType` LONG PRIMARY KEY `Action`)");
             Run(db, "CREATE TABLE `Binary` (`Name` CHAR(72) NOT NULL, `Data` OBJECT NOT NULL PRIMARY KEY `Name`)");
+
+            Run(db, "CREATE TABLE `Signature` (`Signature` CHAR(72) NOT NULL, `FileName` CHAR(255) NOT NULL PRIMARY KEY `Signature`)");
+            Run(db, "CREATE TABLE `DrLocator` (`Signature_` CHAR(72) NOT NULL, `Parent` CHAR(72), `Path` CHAR(255), `Depth` SHORT PRIMARY KEY `Signature_`, `Parent`, `Path`)");
+            Run(db, "CREATE TABLE `AppSearch` (`Property` CHAR(72) NOT NULL, `Signature_` CHAR(72) NOT NULL PRIMARY KEY `Property`, `Signature_`)");
+            foreach (var statement in Statements)
+                Run(db, statement);
+
+            if (InstallDirName != null)
+            {
+                Run(db, "CREATE TABLE `Directory` (`Directory` CHAR(72) NOT NULL, `Directory_Parent` CHAR(72), `DefaultDir` CHAR(255) NOT NULL PRIMARY KEY `Directory`)");
+                Run(db, "INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES ('INSTALLDIR', 'TARGETDIR', ?)", InstallDirName);
+            }
 
             foreach (var (name, value) in Properties)
                 Run(db, "INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)", name, value);

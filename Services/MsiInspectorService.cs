@@ -245,6 +245,8 @@ public class MsiInspectorService
 
         var scripts = new List<ScriptInfo>();
         var hasBinaryTable = db.TableExists("Binary");
+        var properties = ReadAllProperties(db);
+        var runtimeUntouched = CimipkgRuntime.IsUntouched(db, properties);
 
         using var view = db.OpenView("SELECT `Action`, `Type`, `Target`, `Source` FROM `CustomAction`");
         for (var record = view.Fetch(); record != null; record = view.Fetch())
@@ -263,21 +265,23 @@ public class MsiInspectorService
                 // row named after the exe custom action that runs it. The row
                 // stands for the action only when the action is exactly that.
                 var isCimipkgName = CimipkgScriptAction.IsCimipkgName(actionName);
-                var binaryScript = hasBinaryTable && isCimipkgName
+                var binaryScript = hasBinaryTable && isCimipkgName && runtimeUntouched
                     && CimipkgScriptAction.Matches(actionName, actionType, source, target)
                     ? ReadBinaryScript(db, actionName)
                     : null;
 
                 if (binaryScript == null && (!isScript || target.Length <= 10))
                 {
-                    // An action borrowing a cimipkg name is shown as it is.
+                    // An action borrowing a cimipkg name, or one whose runtime
+                    // was changed, is shown as it is.
                     if (isCimipkgName)
                     {
                         scripts.Add(new ScriptInfo
                         {
                             Name = actionName,
                             Type = "Unrecognised Custom Action",
-                            Content = $"Type: {actionType}\nSource: {source}\nTarget: {target}",
+                            Content = $"Type: {actionType}\nSource: {source}\nTarget: {target}"
+                                + $"\n{source} resolves to: {CimipkgRuntime.Describe(db, properties, source)}",
                             RelativePath = $"CustomAction/{actionName}"
                         });
                     }
@@ -404,18 +408,31 @@ public class MsiInspectorService
 
     private void CheckSignature(string msiPath, PackageData packageData)
     {
+        string subject;
         try
         {
 #pragma warning disable SYSLIB0057
             var cert = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromSignedFile(msiPath);
 #pragma warning restore SYSLIB0057
-            packageData.IsSigned = true;
-            packageData.SignedBy = cert.Subject;
+            subject = DisplayText.Escape(cert.Subject);
         }
         catch
         {
             packageData.IsSigned = false;
             packageData.SignedBy = string.Empty;
+            return;
+        }
+
+        // The certificate alone says nothing about this file.
+        if (Authenticode.IsTrusted(msiPath))
+        {
+            packageData.IsSigned = true;
+            packageData.SignedBy = subject;
+        }
+        else
+        {
+            packageData.HasSignatureClaim = true;
+            packageData.ClaimedSigner = subject;
         }
     }
 

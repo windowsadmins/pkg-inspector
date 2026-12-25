@@ -32,8 +32,8 @@ public class PackageData
     public string SignedBy { get; set; } = string.Empty;
 
     /// <summary>
-    /// True when the package's own metadata says it was signed. Nothing checks
-    /// that, so it never sets <see cref="IsSigned"/>.
+    /// True when the package carries a signature or says it has one, but it could
+    /// not be verified. It never sets <see cref="IsSigned"/>.
     /// </summary>
     public bool HasSignatureClaim { get; set; }
     public string ClaimedSigner { get; set; } = string.Empty;
