@@ -38,6 +38,16 @@ jobs:
           $version = $tag -replace '^v',''
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
+      - name: Download cimipkg
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Path tools -Force | Out-Null
+          gh release download --repo windowsadmins/cimian-pkg --pattern "cimipkg-win-x64.zip" --dir tools
+          Expand-Archive -Path tools/cimipkg-win-x64.zip -DestinationPath tools -Force
+          if (-not (Test-Path tools/cimipkg.exe)) { throw "cimipkg download failed" }
+
       - name: Build binaries
         shell: pwsh
         run: |
@@ -59,6 +69,14 @@ jobs:
 
             $arch = if ($rid -eq "win-x64") { "x64" } else { "arm64" }
             Compress-Archive -Path "publish/$rid/pkginspector.exe" -DestinationPath "release/pkginspector-$arch.zip" -Force
+          }
+
+      - name: Build MSI packages
+        shell: pwsh
+        run: |
+          foreach ($arch in @("x64", "arm64")) {
+            ./scripts/build-msi.ps1 -Cimipkg tools/cimipkg.exe -PayloadDir "publish/win-$arch" -Arch $arch `
+              -Version "${{ steps.version.outputs.version }}" -OutputDir release
           }
 
       - name: Create GitHub Release
