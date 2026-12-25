@@ -107,6 +107,10 @@ public class PackageInspectorService
                             metadata.Author = metadata.Product.Developer;
                         if (string.IsNullOrWhiteSpace(metadata.Description))
                             metadata.Description = metadata.Product.Description;
+                        if (string.IsNullOrWhiteSpace(metadata.License))
+                            metadata.License = metadata.Product.License ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(metadata.Homepage))
+                            metadata.Homepage = metadata.Product.Url ?? string.Empty;
                     }
                     
                     // Set defaults for empty fields

@@ -43,6 +43,20 @@ public class PackageSignatureTests
         Assert.Equal(expected, Show(yaml, quiet: true));
     }
 
+    [Theory]
+    [InlineData("", "https://example.com/license", "https://example.com")]
+    [InlineData("license: Top\nhomepage: https://top.example.com\n", "Top", "https://top.example.com")]
+    public async Task InspectorReadsLicenseAndHomepage(string topLevel, string license, string homepage)
+    {
+        using var folder = new TempFolder();
+        var yaml = topLevel + Unsigned + "  license: https://example.com/license\n  url: https://example.com\n";
+
+        var data = await new PackageInspectorService().InspectPackageAsync(Pkg(folder, yaml));
+
+        Assert.Equal(license, data.Metadata!.License);
+        Assert.Equal(homepage, data.Metadata.Homepage);
+    }
+
     /// <summary>Calls the -g handler directly, without starting the application.</summary>
     private static string Show(string yaml, bool quiet)
     {
