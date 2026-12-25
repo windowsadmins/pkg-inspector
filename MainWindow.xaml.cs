@@ -363,6 +363,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Hyperlink_RequestNavigate(object sender, RequestNavigateEventArgs e)
     {
+        e.Handled = true;
+
+        // The address comes from the package, so only a web page is ever opened.
+        if (!Services.WebLink.IsWeb(e.Uri)) return;
+
         try
         {
             Process.Start(new ProcessStartInfo
@@ -370,7 +375,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 FileName = e.Uri.AbsoluteUri,
                 UseShellExecute = true
             });
-            e.Handled = true;
         }
         catch
         {
