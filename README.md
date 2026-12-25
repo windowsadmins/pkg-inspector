@@ -28,7 +28,6 @@ Originally part of the [sbin-installer](https://github.com/windowsadmins/sbin-in
 - **Package Overview** - View metadata including name, version, author, license, and dependencies
 - **File Browser** - Navigate through all files in the package payload with a tree view
 - **Script Inspector** - View and analyze pre-install and post-install PowerShell scripts
-- **Syntax Highlighting** - Code highlighting for PowerShell scripts and YAML metadata
 - **Export Functionality** - Export entire packages or individual files/scripts
 - **Signature Information** - Shows the signer of an MSI, and the signer a `.pkg` claims (not verified)
 
@@ -43,8 +42,9 @@ Originally part of the [sbin-installer](https://github.com/windowsadmins/sbin-in
 
 ### From the MSI (recommended)
 
-Each release carries `PkgInspector-<arch>-<version>.msi`, built with
-[cimipkg](https://github.com/windowsadmins/cimian-pkg). It installs into
+The release workflow builds `PkgInspector-<arch>-<version>.msi` with
+[cimipkg](https://github.com/windowsadmins/cimian-pkg); releases up to 2026.06.11.1346
+have the ZIPs only. The MSI installs into
 `C:\Program Files\PkgInspector`, adds that folder to the machine PATH and
 replaces an earlier cimipkg-built install.
 
@@ -98,8 +98,8 @@ cd pkg-inspector
 .\build.ps1 -CertificateThumbprint <thumbprint>
 ```
 
-Build outputs land in `.\build\<arch>\pkginspector.exe`. With `cimipkg` on PATH the script also builds
-`.\build\PkgInspector-<arch>-<version>.msi`; pass `-SkipMsi` to skip it.
+Build outputs land in `.\build\<arch>\pkginspector.exe`. The script also builds
+`.\build\PkgInspector-<arch>-<version>.msi` and stops if `cimipkg` is not on PATH; pass `-SkipMsi` to skip the MSI.
 
 ## Usage
 
@@ -210,11 +210,13 @@ package.pkg (ZIP file)
 # Build specific architecture
 .\build.ps1 -Architecture x64
 .\build.ps1 -Architecture arm64
+```
 
-# Skip legacy .pkg packaging. The script attempts .pkg creation by default;
-# if cimipkg isn't installed on the build machine, it no-ops that step with a
-# warning. Use -SkipPkg to skip the attempt entirely.
-.\build.ps1 -SkipPkg
+The script packages each architecture as an MSI with `cimipkg` and stops if `cimipkg`
+is not on PATH. To skip that step:
+
+```powershell
+.\build.ps1 -SkipMsi
 ```
 
 ### Code Signing
@@ -231,7 +233,8 @@ package.pkg (ZIP file)
 ```
 
 The build script automatically detects and uses available code-signing
-certificates, preferring enterprise certificates.
+certificates, preferring one whose subject matches `PREFERRED_CERT_SUBJECT` (set in the
+environment or `.env`), then one from the current user's store.
 
 ### Build Output
 
@@ -245,10 +248,8 @@ certificates, preferring enterprise certificates.
     └── [dependencies]
 ```
 
-If `cimipkg` is available on the build machine, the script will
-additionally emit `pkginspector-<arch>-<version>.pkg` archives of
-itself alongside the binaries — a leftover from the legacy `.pkg`
-distribution flow, retained for back-compatibility.
+Unless `-SkipMsi` is passed, `PkgInspector-<arch>-<version>.msi` is written to `.\build\`
+beside those folders.
 
 ## Unified Binary Architecture
 
@@ -369,16 +370,15 @@ dotnet run -- --help
 dotnet run -- -g MyPackage.msi
 
 # Build debug
-dotnet build
+dotnet build pkginspector.csproj
 
 # Build release
-dotnet build --configuration Release
+dotnet build pkginspector.csproj --configuration Release
 ```
 
 ### Dependencies
 
-- **YamlDotNet** 13.7.1 — YAML parsing for `build-info.yaml`
-- **AvalonEdit** 6.3.0.90 — Syntax-highlighted text editor for scripts
+- **YamlDotNet** 18.1.2 — YAML parsing for `build-info.yaml`
 - **Microsoft.Extensions.Logging** 10.0.0 — Logging framework
 - **Microsoft.Extensions.Logging.Console** 10.0.0 — Console sink for CLI-mode diagnostics
 
