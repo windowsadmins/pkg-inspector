@@ -7,7 +7,8 @@ param(
     [string]$TimeStampServer = "http://timestamp.digicert.com",
     [switch]$ListCerts,
     [string]$FindCertSubject,
-    [switch]$SkipPkg,
+    [Alias('SkipPkg')]
+    [switch]$SkipMsi,
     [string]$Version = "",
     [ValidateSet("x64", "arm64", "both", "auto")]
     [string]$Architecture = "both"
@@ -229,102 +230,12 @@ foreach ($RuntimeId in $RuntimeIds) {
         }
     }
     
-    # Create .pkg package using cimipkg
-    if (-not $SkipPkg) {
-        Write-Host ""
-        Write-Host "Creating .pkg package for $ArchName..." -ForegroundColor Green
-        
-        # Check for cimipkg
-        $cimipkg = $null
-        $cimipkgPaths = @(
-            "C:\Program Files\sbin\cimipkg.exe",
-            "$PSScriptRoot\..\sbin-installer\dist\x64\installer.exe",
-            (Get-Command cimipkg -ErrorAction SilentlyContinue).Source
-        )
-        
-        foreach ($path in $cimipkgPaths) {
-            if ($path -and (Test-Path $path)) {
-                $cimipkg = $path
-                break
-            }
-        }
-        
-        if ($cimipkg) {
-            Write-Host "Using cimipkg: $cimipkg" -ForegroundColor Gray
-            
-            # Create package staging directory
-            $pkgStagingDir = "$OutputPath\pkg-staging-$ArchName"
-            if (Test-Path $pkgStagingDir) {
-                Remove-Item $pkgStagingDir -Recurse -Force
-            }
-            New-Item -ItemType Directory -Path "$pkgStagingDir\payload" -Force | Out-Null
-            New-Item -ItemType Directory -Path "$pkgStagingDir\scripts" -Force | Out-Null
-            
-            # Copy single executable to payload
-            $payloadPath = "$pkgStagingDir\payload"
-            
-            # Copy main executable only (single-file with runtime extraction)
-            Copy-Item "$ArchOutputDir\*" "$payloadPath\" -Recurse -Force
-            
-            # Create postinstall script to add to PATH
-            $postinstallScript = @'
-# Add pkginspector to system PATH
-$installPath = "C:\Program Files\PkgInspector"
-$currentPath = [Environment]::GetEnvironmentVariable("PATH", [EnvironmentVariableTarget]::Machine)
-
-if ($currentPath -notlike "*$installPath*") {
-    Write-Host "Adding $installPath to system PATH..."
-    $newPath = $currentPath.TrimEnd(';') + ";$installPath"
-    [Environment]::SetEnvironmentVariable("PATH", $newPath, [EnvironmentVariableTarget]::Machine)
-    Write-Host "Added to PATH. Restart shell to use pkginspector command."
-}
-'@
-            Set-Content -Path "$pkgStagingDir\scripts\postinstall.ps1" -Value $postinstallScript
-            
-            # Create build-info.yaml
-            $buildInfo = @"
-name: PkgInspector
-version: $Version
-description: Modern GUI tool for inspecting Windows package files
-author: Windows Admins Open Source
-license: MIT
-architecture: $ArchName
-install_location: C:\Program Files\PkgInspector
-"@
-            Set-Content -Path "$pkgStagingDir\build-info.yaml" -Value $buildInfo
-            
-            # Build package
-            Write-Host "Building package..." -ForegroundColor Yellow
-            
-            # Run cimipkg with the staging directory as the project directory
-            & $cimipkg "$pkgStagingDir"
-            
-            # cimipkg creates the .pkg file in staging/build/ subdirectory
-            $generatedPkg = Get-ChildItem "$pkgStagingDir\build\*.pkg" -ErrorAction SilentlyContinue | Select-Object -First 1
-            
-            if ($LASTEXITCODE -eq 0 -and $generatedPkg) {
-                # Move to desired output location with our naming convention
-                $pkgOutput = "$OutputPath\pkginspector-$ArchName-$Version.pkg"
-                Move-Item $generatedPkg.FullName $pkgOutput -Force
-                
-                $pkgFile = Get-Item $pkgOutput
-                Write-Host "Package created ($ArchName): $pkgOutput" -ForegroundColor Green
-                Write-Host "Package size ($ArchName): $([math]::Round($pkgFile.Length / 1MB, 2)) MB" -ForegroundColor Cyan
-            } else {
-                Write-Warning "Package creation failed for $ArchName (exit code: $LASTEXITCODE)"
-                # Try to find where the package actually is for debugging
-                $allPkgs = Get-ChildItem "$pkgStagingDir" -Recurse -Filter "*.pkg" -ErrorAction SilentlyContinue
-                if ($allPkgs) {
-                    Write-Host "Found packages at: $($allPkgs.FullName -join ', ')" -ForegroundColor Yellow
-                }
-            }
-            
-            # Clean up staging
-            Remove-Item $pkgStagingDir -Recurse -Force -ErrorAction SilentlyContinue
-        } else {
-            Write-Warning "cimipkg not found. Skipping .pkg creation for $ArchName"
-            Write-Host "Install cimipkg from sbin-installer to create .pkg packages" -ForegroundColor Yellow
-        }
+    # Package the publish folder as an MSI
+    if (-not $SkipMsi) {
+        $cimipkg = (Get-Command cimipkg.exe -ErrorAction SilentlyContinue).Source
+        if (-not $cimipkg) { throw "cimipkg.exe not found on PATH. Install it from windowsadmins/cimian-pkg, or pass -SkipMsi." }
+        & "$PSScriptRoot\scripts\build-msi.ps1" -Cimipkg $cimipkg -PayloadDir $ArchOutputDir -Arch $ArchName `
+            -Version $Version -OutputDir $OutputPath -Thumbprint $CertificateThumbprint
     }
 }
 
@@ -350,10 +261,10 @@ foreach ($RuntimeId in $RuntimeIds) {
         Write-Host "  Executable: $ExePath" -ForegroundColor Cyan
     }
     
-    if (-not $SkipPkg) {
-        $PkgPath = "$OutputPath\pkginspector-$ArchName-$Version.pkg"
-        if (Test-Path $PkgPath) {
-            Write-Host "  Package: $PkgPath" -ForegroundColor Cyan
+    if (-not $SkipMsi) {
+        $MsiPath = "$OutputPath\PkgInspector-$ArchName-$Version.msi"
+        if (Test-Path $MsiPath) {
+            Write-Host "  Package: $MsiPath" -ForegroundColor Cyan
         }
     }
 }
@@ -363,4 +274,4 @@ Write-Host "Installation location: C:\Program Files\PkgInspector" -ForegroundCol
 Write-Host ""
 Write-Host "To list certificates: .\build.ps1 -ListCerts" -ForegroundColor Gray
 Write-Host "To build for specific arch: .\build.ps1 -Architecture x64" -ForegroundColor Gray
-Write-Host "To skip .pkg creation: .\build.ps1 -SkipPkg" -ForegroundColor Gray
+Write-Host "To skip the MSI: .\build.ps1 -SkipMsi" -ForegroundColor Gray

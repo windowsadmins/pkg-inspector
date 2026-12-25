@@ -41,7 +41,14 @@ Originally part of the [sbin-installer](https://github.com/windowsadmins/sbin-in
 
 ## Installation
 
-### From ZIP release (recommended)
+### From the MSI (recommended)
+
+Each release carries `PkgInspector-<arch>-<version>.msi`, built with
+[cimipkg](https://github.com/windowsadmins/cimian-pkg). It installs into
+`C:\Program Files\PkgInspector`, adds that folder to the machine PATH and
+replaces an earlier cimipkg-built install.
+
+### From ZIP release
 
 Download the architecture-appropriate ZIP from the [releases page](https://github.com/windowsadmins/pkg-inspector/releases):
 
@@ -91,10 +98,8 @@ cd pkg-inspector
 .\build.ps1 -CertificateThumbprint <thumbprint>
 ```
 
-Build outputs land in `.\build\<arch>\pkginspector.exe`. If `cimipkg` is
-installed locally, the build script can also produce legacy `.pkg`
-archives of itself — this is kept for back-compatibility but is not
-the recommended distribution channel going forward.
+Build outputs land in `.\build\<arch>\pkginspector.exe`. With `cimipkg` on PATH the script also builds
+`.\build\PkgInspector-<arch>-<version>.msi`; pass `-SkipMsi` to skip it.
 
 ## Usage
 
