@@ -342,6 +342,9 @@ public class MsiInspectorService
                     Name = scriptName,
                     Type = scriptType,
                     Content = decodedPs1 ?? target,
+                    CustomAction = binaryScript == null ? string.Empty
+                        : $"Type: {actionType}\nSource: {DisplayText.Escape(source)}\nTarget: "
+                            + string.Join("\n", target.Split('\n').Select(DisplayText.Escape)),
                     RelativePath = relativePath
                 });
             }

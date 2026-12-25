@@ -38,7 +38,7 @@ public static class CimipkgRuntime
     private static readonly HashSet<string> Protected = new(StringComparer.OrdinalIgnoreCase)
     {
         PsExe, "CIMIAN_PWSH7", "CIMIAN_PWSH7PREVIEW", "OriginalDatabase", "INSTALLDIR",
-        "System64Folder", "ProgramFiles64Folder",
+        "System64Folder", "ProgramFiles64Folder", "ROOTDRIVE",
     };
 
     private sealed record Action(string Name, int Type, string Source, string Target);
@@ -64,7 +64,7 @@ public static class CimipkgRuntime
         }
         if (!Setters.Keys.All(name => actions.Any(a => a.Name == name))) return false;
 
-        return SearchesAreCimipkgs(db) && DirectoriesArePlain(db, properties);
+        return SearchesAreCimipkgs(db) && DirectoriesArePlain(db, properties) && RegistryIsMarkerOnly(db);
     }
 
     /// <summary>What the MSI puts in <paramref name="property"/>, for showing a rejected action.</summary>
@@ -121,6 +121,14 @@ public static class CimipkgRuntime
         }
         return rows;
     }
+
+    // cimipkg writes one registry row, for a package with no payload.
+    private static readonly string[] MarkerRow =
+        { "R_CimianMarker", "2", @"SOFTWARE\Cimian\Packages", "ScriptPackage", "1", "C_CimianMarker" };
+
+    private static bool RegistryIsMarkerOnly(MsiDatabase db) =>
+        Rows(db, "Registry", "SELECT `Registry`, `Root`, `Key`, `Name`, `Value`, `Component_` FROM `Registry`", 6)
+            .All(r => r.SequenceEqual(MarkerRow));
 
     private static bool SearchesAreCimipkgs(MsiDatabase db)
     {

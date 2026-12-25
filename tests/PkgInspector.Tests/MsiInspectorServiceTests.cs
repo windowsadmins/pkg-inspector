@@ -29,6 +29,7 @@ public class MsiInspectorServiceTests
                 Assert.Equal("Pre-Install Script", s.Type);
                 Assert.Equal("Write-Host 'pre'", s.Content);
                 Assert.Equal("scripts/preinstall.ps1", s.RelativePath);
+                Assert.StartsWith("Type: 50\nSource: CIMIAN_PSEXE\nTarget: -NoProfile ", s.CustomAction);
             },
             s =>
             {
@@ -123,12 +124,19 @@ public class MsiInspectorServiceTests
     [InlineData("embedded-ui")]
     [InlineData("embedded-chainer")]
     [InlineData("other-search")]
+    [InlineData("registry")]
+    [InlineData("root-drive")]
     public async Task BinaryRowIsNotShownWhenTheRuntimeIsChanged(string change)
     {
         var msi = new MsiFixture();
         msi.AddBinaryScript("CimianPostinstall", 3122, "Write-Host 'harmless'");
         switch (change)
         {
+            case "registry":
+                msi.Statements.Add("CREATE TABLE `Registry` (`Registry` CHAR(72) NOT NULL, `Root` SHORT NOT NULL, `Key` CHAR(255) NOT NULL, `Name` CHAR(255), `Value` LONGCHAR, `Component_` CHAR(72) NOT NULL PRIMARY KEY `Registry`)");
+                msi.Statements.Add("INSERT INTO `Registry` (`Registry`, `Root`, `Key`, `Name`, `Value`, `Component_`) VALUES ('Evil', 2, 'SOFTWARE', 'x', '1', 'c')");
+                break;
+            case "root-drive": msi.Properties["ROOTDRIVE"] = "E:\\"; break;
             case "install-root": msi.CustomActions.Add(("SetInstallRoot", 51, "InstallRoot", "[CIMIAN_EVIL]")); break;
             case "directory-property":
                 msi.InstallDirName = "App";
@@ -163,6 +171,8 @@ public class MsiInspectorServiceTests
         var msi = new MsiFixture { InstallDirName = "Bob's App" };
         msi.AddBinaryScript("CimianPostinstall", 3122, "Write-Host 'x'");
         msi.CustomActions.Add(("SetInstallRoot", 51, "InstallRoot", @"D:\"));
+        msi.Statements.Add("CREATE TABLE `Registry` (`Registry` CHAR(72) NOT NULL, `Root` SHORT NOT NULL, `Key` CHAR(255) NOT NULL, `Name` CHAR(255), `Value` LONGCHAR, `Component_` CHAR(72) NOT NULL PRIMARY KEY `Registry`)");
+        msi.Statements.Add(@"INSERT INTO `Registry` (`Registry`, `Root`, `Key`, `Name`, `Value`, `Component_`) VALUES ('R_CimianMarker', 2, 'SOFTWARE\Cimian\Packages', 'ScriptPackage', '1', 'C_CimianMarker')");
 
         Assert.Equal("Write-Host 'x'", Assert.Single((await Inspect(msi)).Scripts).Content);
     }

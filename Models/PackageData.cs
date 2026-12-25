@@ -97,6 +97,12 @@ public class ScriptInfo
     public string Type { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;
     public string RelativePath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The custom action's own Type, Source and Target, when the content shown
+    /// was read from somewhere else (a Binary table row).
+    /// </summary>
+    public string CustomAction { get; set; } = string.Empty;
 }
 
 /// <summary>

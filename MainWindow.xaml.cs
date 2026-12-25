@@ -965,6 +965,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 {
                     sb.AppendLine($"### {script.Name} ({script.Type})");
                     sb.AppendLine();
+                    if (script.CustomAction.Length > 0) sb.AppendLine($"Custom action:\n{script.CustomAction}\n");
                     sb.AppendLine("```powershell");
                     sb.AppendLine(script.Content);
                     sb.AppendLine("```");
@@ -1035,6 +1036,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     sb.AppendLine();
                     sb.AppendLine($"=== {script.Name} ({script.Type}) ===");
                     sb.AppendLine();
+                    if (script.CustomAction.Length > 0) sb.AppendLine($"Custom action:\n{script.CustomAction}\n");
                     sb.AppendLine(script.Content);
                     sb.AppendLine();
                 }
