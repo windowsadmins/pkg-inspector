@@ -382,6 +382,10 @@ dotnet build pkginspector.csproj --configuration Release
 - **Microsoft.Extensions.Logging** 10.0.0 — Logging framework
 - **Microsoft.Extensions.Logging.Console** 10.0.0 — Console sink for CLI-mode diagnostics
 
+## Documentation
+
+The [wiki](https://github.com/windowsadmins/pkg-inspector/wiki) is published from the [`wiki/`](wiki) folder. Change a page there by pull request; edits made directly on the wiki are overwritten.
+
 ## Contributing
 
 Contributions are welcome! This project originated from [sbin-installer](https://github.com/windowsadmins/sbin-installer).
