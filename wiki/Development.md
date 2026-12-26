@@ -221,8 +221,8 @@ publishes them.
 To cut a release:
 
 ```powershell
-git tag v1.2.0
-git push origin v1.2.0
+git tag v2026.12.25.1700
+git push origin v2026.12.25.1700
 ```
 
 Two things about this pipeline matter operationally:
