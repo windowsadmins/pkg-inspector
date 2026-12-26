@@ -6,6 +6,7 @@ on:
     paths:
       - 'wiki/**'
       - '.github/workflows/publish-wiki.yml'
+  gollum:
   workflow_dispatch:
 
 permissions:
@@ -27,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --quiet "$WIKI_URL" "$RUNNER_TEMP/wiki"
-          rsync -a --delete --exclude='.git/' wiki/ "$RUNNER_TEMP/wiki/"
+          rsync -a --checksum --delete --exclude='.git/' wiki/ "$RUNNER_TEMP/wiki/"
           cd "$RUNNER_TEMP/wiki"
           git add -A
           if git diff --cached --quiet; then
