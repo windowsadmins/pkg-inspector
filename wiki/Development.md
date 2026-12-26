@@ -44,6 +44,7 @@ pkg-inspector/
 ├── tests/PkgInspector.Tests/
 ├── .github/workflows/
 │   ├── ci.yml
+│   ├── publish-wiki.yml
 │   └── release.yml
 ├── app.manifest
 ├── build.ps1
